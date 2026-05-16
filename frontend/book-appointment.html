@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Book Appointment</title>
+
     <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -16,7 +17,8 @@
     <form>
 
         <label>Select Doctor</label>
-        <select required>
+
+        <select id="doctor" required>
             <option value="">Choose Doctor</option>
             <option>Dr. Silva - General Physician</option>
             <option>Dr. Perera - Dentist</option>
@@ -24,25 +26,39 @@
         </select>
 
         <label>Select Date</label>
-        <input type="date" required>
+
+        <input type="date" id="appointmentDate" required>
 
         <label>Select Time</label>
-        <input type="time" required>
+
+        <input type="time" id="appointmentTime" required>
 
         <label>Describe Symptoms</label>
-        <textarea placeholder="Enter your symptoms..." rows="3"></textarea>
+
+        <textarea
+            id="symptoms"
+            placeholder="Enter your symptoms..."
+            rows="4"
+            required
+        ></textarea>
 
         <label>Appointment Type</label>
-        <select>
+
+        <select id="appointmentType" required>
+            <option value="">Select Type</option>
             <option>Normal</option>
             <option>Emergency</option>
         </select>
 
-        <button type="submit" class="btn">Book Appointment</button>
+        <button type="button" class="btn" onclick="bookAppointment()">
+            Book Appointment
+        </button>
 
     </form>
 
 </div>
+
+<script src="js/script.js"></script>
 
 </body>
 </html>

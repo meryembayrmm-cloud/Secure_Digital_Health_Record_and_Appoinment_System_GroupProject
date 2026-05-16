@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Edit Appointment</title>
+
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<div class="container">
+
+    <h1>MediX</h1>
+    <h3>Edit Appointment</h3>
+
+    <form>
+
+        <label>Appointment Date</label>
+
+        <input
+            type="date"
+            id="editAppointmentDate"
+            required
+        >
+
+        <label>Appointment Time</label>
+
+        <input
+            type="time"
+            id="editAppointmentTime"
+            required
+        >
+
+        <label>Appointment Type</label>
+
+        <select id="editAppointmentType">
+
+            <option>Normal</option>
+            <option>Emergency</option>
+
+        </select>
+
+        <button
+            type="button"
+            class="btn"
+            onclick="saveAppointmentChanges()">
+
+            Save Changes
+
+        </button>
+
+    </form>
+
+</div>
+
+<script src="js/script.js"></script>
+
+</body>
+</html>
