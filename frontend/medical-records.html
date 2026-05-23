@@ -4,7 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Medical Records</title>
-
     <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -12,72 +11,39 @@
 <div class="container medical-container">
 
     <h1>MediX</h1>
-
     <h3>Medical Records</h3>
 
-    <p class="privacy-text">
-        🔒 Confidential Medical Information
-    </p>
+    <p>View and download your medical history</p>
+    
+    <input type="text" placeholder="Search records..." class="search-box">
 
-    <!-- SEARCH -->
-    <input
-        type="text"
-        placeholder="Search records..."
-        class="search-box"
-        id="searchInput"
-        onkeyup="searchRecords()"
-    >
-
-    <!-- TABLE -->
-    <table class="records-table" id="recordsTable">
-
+    <table class="records-table">
         <tr>
             <th>Date</th>
             <th>Diagnosis</th>
             <th>Notes</th>
-            <th>Doctor</th>
             <th>Download</th>
         </tr>
 
         <tr>
             <td>2026-04-20</td>
             <td>Flu</td>
-            <td>Fever and cough symptoms</td>
-            <td>Dr. Silva</td>
-
-            <td>
-                <button
-                    class="btn"
-                    onclick="downloadRecord()">
-
-                    Download
-
-                </button>
-            </td>
+            <td>Fever, cough</td>
+            <td><a href="#" class="btn">Download</a></td>
         </tr>
 
         <tr>
             <td>2026-03-15</td>
             <td>Dental Check</td>
-            <td>Routine dental cleaning</td>
-            <td>Dr. Perera</td>
-
-            <td>
-                <button
-                    class="btn"
-                    onclick="downloadRecord()">
-
-                    Download
-
-                </button>
-            </td>
+            <td>Routine cleaning</td>
+            <td><a href="#" class="btn">Download</a></td>
         </tr>
 
     </table>
 
 </div>
 
-<script src="js/script.js"></script>
 
+<script src="js/main.js"></script>
 </body>
 </html>
