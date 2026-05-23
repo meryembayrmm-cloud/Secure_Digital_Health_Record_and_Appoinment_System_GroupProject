@@ -7,7 +7,29 @@
     <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+<script>
 
+    let token = localStorage.getItem("token");
+    let role = localStorage.getItem("userRole");
+
+    if (
+
+        !token ||
+
+        role !== "doctor" ||
+
+        token === "undefined" ||
+
+        token === null
+
+    ) {
+
+        alert("Access denied!");
+
+        window.location.href = "login.html";
+    }
+
+</script>
 <div class="dashboard">
 
     <div class="sidebar">

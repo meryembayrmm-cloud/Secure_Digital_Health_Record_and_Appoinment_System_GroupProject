@@ -6,21 +6,18 @@ function checkLogin() {
 
     if (loggedIn === "true") {
 
-        // User already logged in
         window.location.href = "patient-dashboard.html";
 
     } else {
 
-        // User not logged in
         window.location.href = "login.html";
-
     }
 }
 
 
 // LOGIN FUNCTION
 
-function loginUser() {
+async function loginUser() {
 
     let role = document.getElementById("role").value;
     let email = document.getElementById("loginEmail").value.trim();
@@ -32,46 +29,74 @@ function loginUser() {
         return;
     }
 
-    let emailPattern = /^[^ ]+@[^ ]+\.[a-z]{2,3}$/;
+    try {
 
-    if (!emailPattern.test(email)) {
+        const response = await fetch("http://localhost:5000/login", {
 
-        alert("Please enter a valid email");
-        return;
-    }
+            method: "POST",
 
-    let passwordPattern =
-    /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&]).{16,}$/;
+            headers: {
+                "Content-Type": "application/json"
+            },
 
-    if (!passwordPattern.test(password)) {
+            body: JSON.stringify({
+                email,
+                password,
+                role
+            })
+        });
 
-        alert("Invalid password format");
-        return;
-    }
+        const data = await response.json();
 
+        if (!response.ok) {
 
-    localStorage.setItem("loggedIn", "true");
+            alert(data.message);
+            return;
+        }
 
-    localStorage.setItem("userRole", role);
+        localStorage.setItem("token", data.token);
 
-    if (role === "patient") {
+        localStorage.setItem("userRole", role);
 
-        window.location.href = "patient-dashboard.html";
+        localStorage.setItem("loggedIn", "true");
 
-    } else if (role === "doctor") {
+        alert("Login successful!");
 
-        window.location.href = "doctor-dashboard.html";
+        if (role === "patient") {
+
+            window.location.href =
+            "patient-dashboard.html";
+
+        } else {
+
+            window.location.href =
+            "doctor-dashboard.html";
+        }
+
+    } catch (error) {
+
+        console.error(error);
+
+        alert(
+        "Unable to connect to server. Please ensure backend is running."
+        );
     }
 }
+
 
 // LOGOUT
 
 function logoutUser() {
 
+    localStorage.removeItem("token");
+
+    localStorage.removeItem("userRole");
+
     localStorage.removeItem("loggedIn");
 
-    window.location.href = "index.html";
+    window.location.href = "login.html";
 }
+
 
 // REGISTER FUNCTION
 
@@ -104,18 +129,15 @@ function registerUser() {
         return;
     }
 
-
     if (age < 1 || age > 120) {
         alert("Please enter a valid age");
         return;
     }
 
-
     if (gender === "") {
         alert("Please select gender");
         return;
     }
-
 
     let phonePattern = /^[0-9]{10,15}$/;
 
@@ -124,7 +146,6 @@ function registerUser() {
         return;
     }
 
-
     let emailPattern = /^[^ ]+@[^ ]+\.[a-z]{2,3}$/;
 
     if (!emailPattern.test(email)) {
@@ -132,29 +153,28 @@ function registerUser() {
         return;
     }
 
-
     let passwordPattern =
     /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{16,}$/;
 
     if (!passwordPattern.test(password)) {
 
-        alert("Password must contain at least 16 characters, including uppercase, lowercase, number, and special character.");
+        alert(
+        "Password must contain at least 16 characters, including uppercase, lowercase, number, and special character."
+        );
 
         return;
     }
-
 
     if (password !== confirmPassword) {
         alert("Passwords do not match");
         return;
     }
 
-
     alert("Registration Successful!");
-
 
     window.location.href = "login.html";
 }
+
 
 // BOOK APPOINTMENT FUNCTION
 
@@ -222,13 +242,13 @@ function bookAppointment() {
 
     alert("Appointment booked successfully!");
 
-setTimeout(() => {
+    setTimeout(() => {
 
-    window.location.href = "my-appointments.html";
+        window.location.href = "my-appointments.html";
 
-}, 1000);
-
+    }, 1000);
 }
+
 
 // CHECK EDIT RESTRICTION
 
@@ -265,7 +285,6 @@ function editAppointment(date, time, type) {
 
     window.location.href = "edit-appointment.html";
 }
-
 
 
 // CANCEL APPOINTMENT
@@ -306,6 +325,7 @@ function cancelAppointment(date, time, type) {
     }
 }
 
+
 // LOAD EDIT DATA
 
 window.onload = function () {
@@ -333,7 +353,6 @@ window.onload = function () {
 };
 
 
-
 // SAVE EDITED APPOINTMENT
 
 function saveAppointmentChanges() {
@@ -347,8 +366,6 @@ function saveAppointmentChanges() {
     let type =
     document.getElementById("editAppointmentType").value;
 
-    // VALIDATIONS
-
     if (date === "") {
 
         alert("Please select a date");
@@ -361,7 +378,6 @@ function saveAppointmentChanges() {
         return;
     }
 
-    // PAST DATE BLOCK
     let today =
     new Date().toISOString().split("T")[0];
 
@@ -371,12 +387,11 @@ function saveAppointmentChanges() {
         return;
     }
 
-    // SUCCESS
     alert("Appointment updated successfully!");
 
-    // REDIRECT
     window.location.href = "my-appointments.html";
 }
+
 
 // MEDICAL RECORD SEARCH
 
@@ -411,7 +426,6 @@ function searchRecords() {
 }
 
 
-
 // DOWNLOAD RECORD
 
 function downloadRecord() {
@@ -420,9 +434,28 @@ function downloadRecord() {
     "Medical record download started securely."
     );
 }
+function acceptAppointment() {
 
+    document.getElementById("appointmentStatus1").innerText =
+    "Approved";
 
+    alert("Appointment approved successfully!");
+}
 
+function rejectAppointment() {
+
+    document.getElementById("appointmentStatus1").innerText =
+    "Rejected";
+
+    alert("Appointment rejected.");
+}
+function completeAppointment() {
+
+    document.getElementById("appointmentStatus2").innerText =
+    "Completed";
+
+    alert("Appointment marked as completed!");
+}
 /*
 window.addEventListener("load", function () {
 

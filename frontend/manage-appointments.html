@@ -7,7 +7,36 @@
     <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+<script>
 
+    let token = localStorage.getItem("token");
+    let role = localStorage.getItem("userRole");
+
+    if (
+
+        !token ||
+
+        role !== "doctor" ||
+
+        token === "undefined" ||
+
+        token === null
+
+    ) {
+
+        alert("Access denied!");
+
+        window.location.href = "login.html";
+        document.addEventListener("DOMContentLoaded", () => {
+
+    document.getElementById("appointmentStatus1").innerText =
+    "Pending";
+    document.getElementById("appointmentStatus2").innerText =
+"Approved";
+});
+    }
+
+</script>
 <div class="dashboard">
 
     <div class="sidebar">
@@ -37,10 +66,10 @@
                 <td>John Doe</td>
                 <td>2026-04-25</td>
                 <td>10:00 AM</td>
-                <td>Pending</td>
+                <td id="appointmentStatus1"></td>
                 <td>
-                    <button class="edit-btn">Accept</button>
-                    <button class="cancel-btn">Reject</button>
+                    <button class="edit-btn"onclick="acceptAppointment()">Accept</button>
+                    <button class="cancel-btn"onclick="rejectAppointment()">Reject</button>
                 </td>
             </tr>
 
@@ -48,9 +77,9 @@
                 <td>Mary Silva</td>
                 <td>2026-04-25</td>
                 <td>11:30 AM</td>
-                <td>Approved</td>
+                <td id="appointmentStatus2"></td>
                 <td>
-                    <button class="edit-btn">Complete</button>
+                <button class="edit-btn"onclick="completeAppointment()">Complete</button>
                 </td>
             </tr>
 

@@ -7,7 +7,33 @@
     <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+<script>
 
+    let token = localStorage.getItem("token");
+    let role = localStorage.getItem("userRole");
+
+if (
+    !token ||
+    role !== "doctor" ||
+    token === "undefined" ||
+    token === null
+)  {
+
+        alert("Access denied!");
+
+        window.location.href = "login.html";
+    }
+document.addEventListener("DOMContentLoaded", () => {
+
+    document.getElementById("welcomeText").innerText =
+    "Welcome, Doctor 👨‍⚕️";
+    document.getElementById("totalPatients").innerText = "120";
+    document.getElementById("todayAppointments").innerText =
+"8";
+document.getElementById("pendingRequests").innerText =
+"3";
+});
+</script>
 <div class="dashboard">
 
     <div class="sidebar">
@@ -16,29 +42,29 @@
             <li><a href="doctor-dashboard.html">Dashboard</a></li>
             <li><a href="manage-appointments.html">Manage Appointments</a></li>
             <li><a href="patient-records.html">Patient Records</a></li>
-            <li><a href="login.html">Logout</a></li>
+            <li><a href="#" onclick="logoutUser()">Logout</a></li>
         </ul>
     </div>
 
     <div class="main">
 
-        <h1>Welcome, Doctor 👨‍⚕️</h1>
+        <h1 id="welcomeText"></h1>
 
         <div class="cards">
 
             <div class="card">
                 <h3>👤 Total Patients</h3>
-                <p>120</p>
+                <p id="totalPatients"></p>
             </div>
 
             <div class="card">
                 <h3>📅 Today’s Appointments</h3>
-                <p>8</p>
+                <p id="todayAppointments"></p>
             </div>
 
             <div class="card">
                 <h3>⏳ Pending Requests</h3>
-                <p>3</p>
+                <p id="pendingRequests"></p>
             </div>
 
         </div>
