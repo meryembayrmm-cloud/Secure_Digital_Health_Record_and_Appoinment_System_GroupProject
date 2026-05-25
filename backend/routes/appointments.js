@@ -1,110 +1,269 @@
+'use strict';
+/**
+ * routes/appointments.js
+ *
+ * All appointment CRUD – Firebase Firestore backend.
+ * Mirrors the original SQLite route surface exactly so no front-end changes needed.
+ */
+
 const express = require('express');
 const { v4: uuid } = require('uuid');
-const db = require('../db');
+const { collections } = require('../db');
 const { authenticate, authorize } = require('../middleware/auth');
 
 const router = express.Router();
 router.use(authenticate);
 
-function enrich(a) {
-  const patient = db.prepare('SELECT id,name,email,patient_type FROM users WHERE id=?').get(a.patient_id);
-  const doctor  = db.prepare('SELECT id,name,specialization FROM users WHERE id=?').get(a.doctor_id);
-  return { ...a, patient:patient||null, doctor:doctor||null };
+// ── Helpers ──────────────────────────────────────────────────────────────────
+
+/** Fetch a single document and return plain object, or null */
+async function getDoc(collection, id) {
+  const snap = await collection.doc(id).get();
+  return snap.exists ? { id: snap.id, ...snap.data() } : null;
 }
 
-// GET /api/appointments  — role-based list
-// Patient → own appointments (my-appointments.html)
-// Doctor  → their appointments (manage-appointments.html, doctor-dashboard.html)
-router.get('/', (req, res) => {
-  const { userId, role } = req.user;
-  let rows;
-  if (role==='patient')     rows = db.prepare('SELECT * FROM appointments WHERE patient_id=? ORDER BY date DESC,time DESC').all(userId);
-  else if (role==='doctor') rows = db.prepare('SELECT * FROM appointments WHERE doctor_id=? ORDER BY date ASC,time ASC').all(userId);
-  else                      rows = db.prepare('SELECT * FROM appointments ORDER BY date ASC,time ASC').all();
-  res.json(rows.map(enrich));
+/** Attach patient & doctor sub-objects to an appointment */
+async function enrich(appt) {
+  const [patientSnap, doctorSnap] = await Promise.all([
+    collections.users.doc(appt.patientId).get(),
+    collections.users.doc(appt.doctorId).get(),
+  ]);
+  const patient = patientSnap.exists ? patientSnap.data() : null;
+  const doctor  = doctorSnap.exists  ? doctorSnap.data()  : null;
+
+  return {
+    ...appt,
+    patient: patient ? { id: patient.id, name: patient.name, email: patient.email, patientType: patient.patientType } : null,
+    doctor : doctor  ? { id: doctor.id,  name: doctor.name,  specialization: doctor.specialization }                  : null,
+  };
+}
+
+async function enrichAll(snaps) {
+  const docs = snaps.docs.map(d => ({ id: d.id, ...d.data() }));
+  return Promise.all(docs.map(enrich));
+}
+
+// ── GET /api/appointments ────────────────────────────────────────────────────
+router.get('/', async (req, res) => {
+  try {
+    const { userId, role } = req.user;
+    let snap;
+    if      (role === 'patient') snap = await collections.appointments.where('patientId', '==', userId).orderBy('date', 'desc').get();
+    else if (role === 'doctor')  snap = await collections.appointments.where('doctorId',  '==', userId).orderBy('date', 'asc').get();
+    else                         snap = await collections.appointments.orderBy('date', 'asc').get();
+
+    const enriched = await enrichAll(snap);
+    res.json(enriched);
+  } catch (err) {
+    console.error('GET appointments error:', err);
+    res.status(500).json({ error: 'Failed to fetch appointments.' });
+  }
 });
 
-// GET /api/appointments/stats  — doctor dashboard stat cards
-router.get('/stats', authorize('doctor','admin'), (req, res) => {
-  const { userId } = req.user;
-  const today = new Date().toISOString().split('T')[0];
-  const totalPatients = db.prepare("SELECT COUNT(DISTINCT patient_id) AS c FROM appointments WHERE doctor_id=?").get(userId).c;
-  const todayAppts    = db.prepare("SELECT COUNT(*) AS c FROM appointments WHERE doctor_id=? AND date=? AND status!='cancelled'").get(userId,today).c;
-  const pending       = db.prepare("SELECT COUNT(*) AS c FROM appointments WHERE doctor_id=? AND status='pending'").get(userId).c;
-  res.json({ totalPatients, todayAppts, pending });
+// ── GET /api/appointments/stats ──────────────────────────────────────────────
+router.get('/stats', authorize('doctor', 'admin'), async (req, res) => {
+  try {
+    const { userId } = req.user;
+    const today = new Date().toISOString().split('T')[0];
+
+    const [allSnap, todaySnap, pendingSnap] = await Promise.all([
+      collections.appointments.where('doctorId', '==', userId).get(),
+      collections.appointments.where('doctorId', '==', userId).where('date', '==', today).get(),
+      collections.appointments.where('doctorId', '==', userId).where('status', '==', 'pending').get(),
+    ]);
+
+    const patientIds   = new Set(allSnap.docs.map(d => d.data().patientId));
+    const todayNotCancelled = todaySnap.docs.filter(d => d.data().status !== 'cancelled');
+
+    res.json({
+      totalPatients  : patientIds.size,
+      todayAppts     : todayNotCancelled.length,
+      pending        : pendingSnap.size,
+    });
+  } catch (err) {
+    console.error('GET stats error:', err);
+    res.status(500).json({ error: 'Failed to fetch stats.' });
+  }
 });
 
-// GET /api/appointments/today  — doctor dashboard today's table
-router.get('/today', authorize('doctor','admin'), (req, res) => {
-  const today = new Date().toISOString().split('T')[0];
-  const rows = db.prepare("SELECT * FROM appointments WHERE doctor_id=? AND date=? ORDER BY time ASC").all(req.user.userId,today);
-  res.json(rows.map(enrich));
+// ── GET /api/appointments/today ──────────────────────────────────────────────
+router.get('/today', authorize('doctor', 'admin'), async (req, res) => {
+  try {
+    const today = new Date().toISOString().split('T')[0];
+    const snap  = await collections.appointments
+      .where('doctorId', '==', req.user.userId)
+      .where('date', '==', today)
+      .orderBy('time', 'asc')
+      .get();
+    res.json(await enrichAll(snap));
+  } catch (err) {
+    console.error('GET today error:', err);
+    res.status(500).json({ error: 'Failed to fetch today\'s appointments.' });
+  }
 });
 
-// POST /api/appointments  — book new appointment (book-appointment.html)
-router.post('/', authorize('patient','admin'), (req, res) => {
+// ── POST /api/appointments ───────────────────────────────────────────────────
+router.post('/', authorize('patient', 'admin'), async (req, res) => {
   try {
     const { doctorId, date, time, reason, appointmentType } = req.body;
-    if (!doctorId||!date||!time) return res.status(400).json({ error:'Doctor, date and time are required.' });
-    const doctor = db.prepare("SELECT id,name FROM users WHERE id=? AND role='doctor'").get(doctorId);
-    if (!doctor) return res.status(404).json({ error:'Doctor not found.' });
-    const conflict = db.prepare("SELECT id FROM appointments WHERE doctor_id=? AND date=? AND time=? AND status NOT IN ('cancelled','rejected')").get(doctorId,date,time);
-    if (conflict) return res.status(409).json({ error:'This time slot is already booked. Please choose another time.' });
+    if (!doctorId || !date || !time)
+      return res.status(400).json({ error: 'Doctor, date and time are required.' });
+
+    const doctorSnap = await collections.users.doc(doctorId).get();
+    if (!doctorSnap.exists || doctorSnap.data().role !== 'doctor')
+      return res.status(404).json({ error: 'Doctor not found.' });
+
+    // Conflict check
+    const conflict = await collections.appointments
+      .where('doctorId', '==', doctorId)
+      .where('date', '==', date)
+      .where('time', '==', time)
+      .get();
+
+    const activeConflict = conflict.docs.find(d => !['cancelled', 'rejected'].includes(d.data().status));
+    if (activeConflict)
+      return res.status(409).json({ error: 'This time slot is already booked. Please choose another time.' });
+
     const id = uuid();
-    db.prepare("INSERT INTO appointments (id,patient_id,doctor_id,date,time,reason,appointment_type,status) VALUES (?,?,?,?,?,?,?,'pending')")
-      .run(id,req.user.userId,doctorId,date,time,reason||'',appointmentType||'normal');
-    res.status(201).json({ message:`Appointment booked with ${doctor.name} on ${date} at ${time}.`, appointmentId:id });
-  } catch(err) { console.error(err); res.status(500).json({ error:'Booking failed.' }); }
-});
+    await collections.appointments.doc(id).set({
+      id,
+      patientId       : req.user.userId,
+      doctorId,
+      date,
+      time,
+      reason          : reason || '',
+      appointmentType : appointmentType || 'normal',
+      status          : 'pending',
+      cancellationReason: null,
+      cancelledBy     : null,
+      createdAt       : new Date().toISOString(),
+    });
 
-// PUT /api/appointments/:id  — patient edits appointment (my-appointments.html Edit)
-router.put('/:id', authorize('patient'), (req, res) => {
-  const appt = db.prepare('SELECT * FROM appointments WHERE id=?').get(req.params.id);
-  if (!appt) return res.status(404).json({ error:'Not found.' });
-  if (appt.patient_id!==req.user.userId) return res.status(403).json({ error:'Not your appointment.' });
-  if (!['pending','approved'].includes(appt.status)) return res.status(400).json({ error:'Cannot edit a '+appt.status+' appointment.' });
-  const { date, time, reason } = req.body;
-  db.prepare('UPDATE appointments SET date=?,time=?,reason=? WHERE id=?').run(date||appt.date,time||appt.time,reason||appt.reason,req.params.id);
-  res.json({ message:'Appointment updated.' });
-});
-
-// PATCH /api/appointments/:id/cancel  — cancel + notify waiting list (my-appointments.html Cancel)
-router.patch('/:id/cancel', (req, res) => {
-  const { userId, role } = req.user;
-  const appt = db.prepare('SELECT * FROM appointments WHERE id=?').get(req.params.id);
-  if (!appt) return res.status(404).json({ error:'Not found.' });
-  if (role==='patient' && appt.patient_id!==userId) return res.status(403).json({ error:'Not your appointment.' });
-  if (['cancelled','completed','rejected'].includes(appt.status)) return res.status(400).json({ error:'Cannot cancel: already '+appt.status+'.' });
-  db.prepare("UPDATE appointments SET status='cancelled',cancellation_reason=?,cancelled_by=? WHERE id=?")
-    .run(req.body.cancellationReason||'No reason given',userId,appt.id);
-  // Notify next person on waiting list
-  const next = db.prepare("SELECT wl.*,u.name,u.email FROM waiting_list wl JOIN users u ON u.id=wl.patient_id WHERE wl.doctor_id=? AND wl.status='waiting' ORDER BY wl.created_at ASC LIMIT 1").get(appt.doctor_id);
-  if (next) {
-    db.prepare("UPDATE waiting_list SET status='notified' WHERE id=?").run(next.id);
-    console.log(`📬 Slot freed: notified ${next.name} (${next.email}) for ${appt.date} ${appt.time}`);
+    const doctor = doctorSnap.data();
+    res.status(201).json({
+      message       : `Appointment booked with ${doctor.name} on ${date} at ${time}.`,
+      appointmentId : id,
+    });
+  } catch (err) {
+    console.error('POST appointment error:', err);
+    res.status(500).json({ error: 'Booking failed.' });
   }
-  res.json({ message:'Appointment cancelled.', waitingListNotified:!!next });
 });
 
-// PATCH /api/appointments/:id/status  — doctor: approve/reject/complete (manage-appointments.html)
-router.patch('/:id/status', authorize('doctor','admin'), (req, res) => {
-  const { status } = req.body;
-  if (!['approved','rejected','completed'].includes(status)) return res.status(400).json({ error:'Invalid status.' });
-  const appt = db.prepare('SELECT * FROM appointments WHERE id=?').get(req.params.id);
-  if (!appt) return res.status(404).json({ error:'Not found.' });
-  if (req.user.role==='doctor' && appt.doctor_id!==req.user.userId) return res.status(403).json({ error:'Not your appointment.' });
-  db.prepare('UPDATE appointments SET status=? WHERE id=?').run(status,req.params.id);
-  res.json({ message:'Appointment marked as '+status+'.' });
+// ── PUT /api/appointments/:id ────────────────────────────────────────────────
+router.put('/:id', authorize('patient'), async (req, res) => {
+  try {
+    const appt = await getDoc(collections.appointments, req.params.id);
+    if (!appt) return res.status(404).json({ error: 'Not found.' });
+    if (appt.patientId !== req.user.userId) return res.status(403).json({ error: 'Not your appointment.' });
+    if (!['pending', 'approved'].includes(appt.status))
+      return res.status(400).json({ error: `Cannot edit a ${appt.status} appointment.` });
+
+    const { date, time, reason } = req.body;
+    await collections.appointments.doc(req.params.id).update({
+      date   : date   || appt.date,
+      time   : time   || appt.time,
+      reason : reason || appt.reason,
+    });
+    res.json({ message: 'Appointment updated.' });
+  } catch (err) {
+    console.error('PUT appointment error:', err);
+    res.status(500).json({ error: 'Update failed.' });
+  }
 });
 
-// POST /api/appointments/waiting-list  — join waiting list
-router.post('/waiting-list', authorize('patient'), (req, res) => {
-  const { doctorId, preferredDate } = req.body;
-  const existing = db.prepare("SELECT id FROM waiting_list WHERE patient_id=? AND doctor_id=? AND status IN ('waiting','notified')").get(req.user.userId,doctorId);
-  if (existing) return res.status(409).json({ error:'Already on waiting list for this doctor.' });
-  const id = uuid();
-  db.prepare('INSERT INTO waiting_list (id,patient_id,doctor_id,preferred_date) VALUES (?,?,?,?)').run(id,req.user.userId,doctorId,preferredDate||null);
-  res.status(201).json({ message:'Added to waiting list.', id });
+// ── PATCH /api/appointments/:id/cancel ──────────────────────────────────────
+router.patch('/:id/cancel', async (req, res) => {
+  try {
+    const { userId, role } = req.user;
+    const appt = await getDoc(collections.appointments, req.params.id);
+    if (!appt) return res.status(404).json({ error: 'Not found.' });
+    if (role === 'patient' && appt.patientId !== userId)
+      return res.status(403).json({ error: 'Not your appointment.' });
+    if (['cancelled', 'completed', 'rejected'].includes(appt.status))
+      return res.status(400).json({ error: `Cannot cancel: already ${appt.status}.` });
+
+    await collections.appointments.doc(appt.id).update({
+      status             : 'cancelled',
+      cancellationReason : req.body.cancellationReason || 'No reason given',
+      cancelledBy        : userId,
+    });
+
+    // Notify first person on waiting list
+    const waitSnap = await collections.waitingList
+      .where('doctorId', '==', appt.doctorId)
+      .where('status', '==', 'waiting')
+      .orderBy('createdAt', 'asc')
+      .limit(1)
+      .get();
+
+    let waitingListNotified = false;
+    if (!waitSnap.empty) {
+      const next = waitSnap.docs[0];
+      await next.ref.update({ status: 'notified' });
+      waitingListNotified = true;
+      const patientSnap = await collections.users.doc(next.data().patientId).get();
+      if (patientSnap.exists) {
+        const p = patientSnap.data();
+        console.log(`📬 Slot freed: notified ${p.name} (${p.email}) for ${appt.date} ${appt.time}`);
+      }
+    }
+
+    res.json({ message: 'Appointment cancelled.', waitingListNotified });
+  } catch (err) {
+    console.error('PATCH cancel error:', err);
+    res.status(500).json({ error: 'Cancellation failed.' });
+  }
+});
+
+// ── PATCH /api/appointments/:id/status ──────────────────────────────────────
+router.patch('/:id/status', authorize('doctor', 'admin'), async (req, res) => {
+  try {
+    const { status } = req.body;
+    if (!['approved', 'rejected', 'completed'].includes(status))
+      return res.status(400).json({ error: 'Invalid status.' });
+
+    const appt = await getDoc(collections.appointments, req.params.id);
+    if (!appt) return res.status(404).json({ error: 'Not found.' });
+    if (req.user.role === 'doctor' && appt.doctorId !== req.user.userId)
+      return res.status(403).json({ error: 'Not your appointment.' });
+
+    await collections.appointments.doc(req.params.id).update({ status });
+    res.json({ message: `Appointment marked as ${status}.` });
+  } catch (err) {
+    console.error('PATCH status error:', err);
+    res.status(500).json({ error: 'Status update failed.' });
+  }
+});
+
+// ── POST /api/appointments/waiting-list ─────────────────────────────────────
+router.post('/waiting-list', authorize('patient'), async (req, res) => {
+  try {
+    const { doctorId, preferredDate } = req.body;
+    const existing = await collections.waitingList
+      .where('patientId', '==', req.user.userId)
+      .where('doctorId', '==', doctorId)
+      .where('status', 'in', ['waiting', 'notified'])
+      .limit(1)
+      .get();
+
+    if (!existing.empty)
+      return res.status(409).json({ error: 'Already on waiting list for this doctor.' });
+
+    const id = uuid();
+    await collections.waitingList.doc(id).set({
+      id,
+      patientId     : req.user.userId,
+      doctorId,
+      preferredDate : preferredDate || null,
+      status        : 'waiting',
+      createdAt     : new Date().toISOString(),
+    });
+    res.status(201).json({ message: 'Added to waiting list.', id });
+  } catch (err) {
+    console.error('Waiting list error:', err);
+    res.status(500).json({ error: 'Failed to join waiting list.' });
+  }
 });
 
 module.exports = router;
